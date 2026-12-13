@@ -45,3 +45,31 @@ def clarification_node(state: TalentMarketState) -> TalentMarketState:
         "is_request_clear": len(missing_questions) == 0,
         "clarification_questions": missing_questions,
     }
+
+
+
+def search_planning_node(state: TalentMarketState) -> TalentMarketState:
+    #- Reads the user's hiring requirements.
+    #- Decides what parameters should be used for the job search.
+    #- Creates a search configuration for the next step.
+
+    # Apply defaults for optional fields
+    work_mode = state.get("work_mode") or "Any"
+    currency = state.get("currency") or "INR"
+    target_postings = state.get("target_postings") or 50
+
+    # Prepare the search configuration
+    search_plan = {
+        "role": state.get("role", ""),
+        "location": state.get("location", ""),
+        "seniority": state.get("seniority", ""),
+        "work_mode": work_mode,
+        "currency": currency,
+        "target_postings": target_postings,
+        "date_posted_days": 30,
+    }
+
+    return {
+        "search_plan": search_plan,
+        "search_attempt": 0,
+    }
