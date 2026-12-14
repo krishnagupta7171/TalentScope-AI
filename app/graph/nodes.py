@@ -1,6 +1,8 @@
 from app.tools.adzuna_tool import search_adzuna_jobs
 from app.graph.state import TalentMarketState
 from langgraph.types import interrupt
+from collections import Counter
+from datetime import datetime, timedelta, timezone
 
 def intake_node(state: TalentMarketState) -> TalentMarketState:
     # - Reads hiring details from the shared state.
@@ -255,5 +257,94 @@ def expand_search_node(state: TalentMarketState) -> TalentMarketState:
     return {
         "search_plan": updated_plan,
         "search_attempt": search_attempt + 1,
+        "run_notes": notes,
+    }
+
+
+
+def market_analysis_node(state: TalentMarketState) -> TalentMarketState:
+    
+    #Analyze job demand and employer activity from unique postings.
+    
+
+    jobs = state.get("unique_job_postings", [])
+
+    # Count postings by employer.
+    employer_counts = Counter(
+        job.get("company", "").strip()
+        for job in jobs
+        if job.get("company", "").strip()
+    )
+
+    # Calculate basic demand metrics.
+    total_postings = len(jobs)
+    total_employers = len(employer_counts)
+
+    top_employers = [
+        {
+            "company": company,
+            "posting_count": count,
+        }
+        for company, count in employer_counts.most_common(10)
+    ]
+
+        # Analyze how recently jobs were posted
+    now = datetime.now(timezone.utc)
+    jobs_last_7_days = 0
+    jobs_last_30_days = 0
+    unparsed_dates = 0
+
+    for job in jobs:
+        posted_date = job.get("posted_date")
+
+        if not posted_date:
+            unparsed_dates += 1
+            continue
+
+        try:
+            posted = datetime.fromisoformat(
+                posted_date.replace("Z", "+00:00")
+            )
+
+            if posted.tzinfo is None:
+                posted = posted.replace(tzinfo=timezone.utc)
+
+            age = now - posted
+
+            if timedelta(0) <= age <= timedelta(days=7):
+                jobs_last_7_days += 1
+
+            if timedelta(0) <= age <= timedelta(days=30):
+                jobs_last_30_days += 1
+
+        except (ValueError, TypeError):
+            unparsed_dates += 1
+
+        analysis = {
+        "job_demand": {
+            "total_postings": total_postings,
+            "total_employers": total_employers,
+            "average_postings_per_employer": (
+                round(total_postings / total_employers, 2)
+                if total_employers else 0
+            ),
+        },
+        "employer_activity": {
+            "top_employers": top_employers,
+        },
+        "recency": {
+            "jobs_last_7_days": jobs_last_7_days,
+            "jobs_last_30_days": jobs_last_30_days,
+            "unparsed_dates": unparsed_dates,
+        },
+    }
+
+    notes = list(state.get("run_notes", []))
+    notes.append(
+        f"Market demand analysis completed using {total_postings} unique postings."
+    )
+
+    return {
+        "analysis_results": analysis,
         "run_notes": notes,
     }
