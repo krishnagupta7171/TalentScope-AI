@@ -137,6 +137,9 @@ def normalize_job(job):
 
         "salary_is_predicted": job.get("salary_is_predicted"),
 
+        "salary_currency": "INR",
+        "salary_period": None,
+
         "contract_type": job.get("contract_type"),
 
         "contract_time": job.get("contract_time"),

@@ -314,6 +314,8 @@ def market_analysis_node(state: TalentMarketState) -> TalentMarketState:
 
     if salary_midpoints:
         salary_statistics = {
+            "currency": "INR",
+            "period": "unspecified",
             "minimum_salary": min(item["min"] for item in salary_ranges),
             "maximum_salary": max(item["max"] for item in salary_ranges),
             "median_salary": median(salary_midpoints),
@@ -337,6 +339,8 @@ def market_analysis_node(state: TalentMarketState) -> TalentMarketState:
         }
     else:
         salary_statistics = {
+            "currency": "INR",
+            "period": "unspecified",
             "minimum_salary": None,
             "maximum_salary": None,
             "median_salary": None,

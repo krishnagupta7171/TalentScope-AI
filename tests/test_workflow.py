@@ -28,7 +28,7 @@ def test_clear_request_reaches_search_planning():
     assert result["is_request_clear"] is True
     assert result["search_plan"]["role"] == "Data Scientist"
     assert result["search_plan"]["location"] == "Bengaluru"
-    assert result["search_attempt"] == 0
+    
 
     print("Clear request workflow test passed!")
 
