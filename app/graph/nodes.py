@@ -3,7 +3,7 @@ from app.graph.state import TalentMarketState
 from langgraph.types import interrupt
 from collections import Counter
 from datetime import datetime, timedelta, timezone
-
+from statistics import median, quantiles
 def intake_node(state: TalentMarketState) -> TalentMarketState:
     # - Reads hiring details from the shared state.
     # - Cleans and organizes the provided information.
@@ -269,6 +269,83 @@ def market_analysis_node(state: TalentMarketState) -> TalentMarketState:
 
     jobs = state.get("unique_job_postings", [])
 
+        # Extract valid salary ranges
+    salary_ranges = []
+
+    for job in jobs:
+        minimum = job.get("salary_min")
+        maximum = job.get("salary_max")
+
+        if minimum is None or maximum is None:
+            continue
+
+        try:
+            minimum = float(minimum)
+            maximum = float(maximum)
+
+            if minimum <= 0 or maximum < minimum:
+                continue
+
+            
+
+
+            raw_predicted = job.get("salary_is_predicted", False)
+
+            if isinstance(raw_predicted, str):
+                is_predicted = raw_predicted.strip().lower() in {
+                    "true", "1", "yes"
+                }
+            else:
+                is_predicted = bool(raw_predicted)
+
+            salary_ranges.append({
+                "min": minimum,
+                "max": maximum,
+                "midpoint": (minimum + maximum) / 2,
+                "is_predicted": is_predicted,
+            })
+        except (ValueError, TypeError):
+            continue
+
+    # Calculate salary statistics
+    salary_midpoints = [
+        item["midpoint"] for item in salary_ranges
+    ]
+
+    if salary_midpoints:
+        salary_statistics = {
+            "minimum_salary": min(item["min"] for item in salary_ranges),
+            "maximum_salary": max(item["max"] for item in salary_ranges),
+            "median_salary": median(salary_midpoints),
+            "middle_50_percent": {
+                "p25": quantiles(salary_midpoints, n=4)[0]
+                    if len(salary_midpoints) >= 2 else salary_midpoints[0],
+                "p75": quantiles(salary_midpoints, n=4)[2]
+                    if len(salary_midpoints) >= 2 else salary_midpoints[0],
+            },
+            "salary_disclosed_count": sum(
+                not item["is_predicted"] for item in salary_ranges
+            ),
+            "salary_predicted_count": sum(
+                item["is_predicted"] for item in salary_ranges
+            ),
+            "salary_missing_count": len(jobs) - len(salary_ranges),
+            "salary_disclosure_percentage": round(
+                sum(not item["is_predicted"] for item in salary_ranges)
+                / len(jobs) * 100, 2
+            ) if jobs else 0,
+        }
+    else:
+        salary_statistics = {
+            "minimum_salary": None,
+            "maximum_salary": None,
+            "median_salary": None,
+            "middle_50_percent": {"p25": None, "p75": None},
+            "salary_disclosed_count": 0,
+            "salary_predicted_count": 0,
+            "salary_missing_count": len(jobs),
+            "salary_disclosure_percentage": 0,
+        }
     # Count postings by employer.
     employer_counts = Counter(
         job.get("company", "").strip()
@@ -320,7 +397,7 @@ def market_analysis_node(state: TalentMarketState) -> TalentMarketState:
         except (ValueError, TypeError):
             unparsed_dates += 1
 
-        analysis = {
+    analysis = {
         "job_demand": {
             "total_postings": total_postings,
             "total_employers": total_employers,
@@ -337,6 +414,7 @@ def market_analysis_node(state: TalentMarketState) -> TalentMarketState:
             "jobs_last_30_days": jobs_last_30_days,
             "unparsed_dates": unparsed_dates,
         },
+        "salary_analysis": salary_statistics,
     }
 
     notes = list(state.get("run_notes", []))
@@ -348,3 +426,7 @@ def market_analysis_node(state: TalentMarketState) -> TalentMarketState:
         "analysis_results": analysis,
         "run_notes": notes,
     }
+
+
+
+
