@@ -4,7 +4,7 @@ from typing import Any
 from streamlit import user
 
 from app.graph.state import TalentMarketState
-
+from langgraph.types import interrupt
 
 def intake_node(state: TalentMarketState) -> TalentMarketState:
     # - Reads hiring details from the shared state.
@@ -72,4 +72,34 @@ def search_planning_node(state: TalentMarketState) -> TalentMarketState:
     return {
         "search_plan": search_plan,
         "search_attempt": 0,
+    }
+
+
+
+def human_clarification_node(state: TalentMarketState) -> TalentMarketState:
+    # - Stops the workflow temporarily.
+    # - Asks the user to provide the missing details.
+    # - Waits for the user's response before continuing.
+
+    required_fields = ["role", "location", "seniority"]
+
+    missing_fields = [
+        field
+        for field in required_fields
+        if not state.get(field) or not str(state.get(field)).strip()
+    ]
+
+    # Pause execution and request answers from the user
+    answers = interrupt({
+        "message": "Please provide the missing hiring information.",
+        "questions": state.get("clarification_questions", []),
+        "missing_fields": missing_fields,
+    })
+
+    # Update the shared state with the user's answers
+    return {
+        field: str(answers.get(field, state.get(field, ""))).strip()
+        for field in missing_fields
+    } | {
+        "clarification_answers": answers
     }
