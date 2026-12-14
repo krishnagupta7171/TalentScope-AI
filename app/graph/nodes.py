@@ -1,8 +1,3 @@
-
-from typing import Any
-
-from streamlit import user
-
 from app.tools.adzuna_tool import search_adzuna_jobs
 from app.graph.state import TalentMarketState
 from langgraph.types import interrupt
@@ -115,7 +110,7 @@ def fetch_jobs_node(state: TalentMarketState) -> TalentMarketState:
 #- Passes the fetched job data to the next stage of the workflow.
     search_plan = state.get("search_plan", {})
 
-    role = search_plan.get("role", "")
+    role = search_plan.get("current_query") or search_plan.get("role", "")
     location = search_plan.get("location", "")
 
     target_postings = search_plan.get("target_postings", 50)
@@ -134,7 +129,11 @@ def fetch_jobs_node(state: TalentMarketState) -> TalentMarketState:
     jobs = result.get("jobs", [])
     total_count = result.get("total_count", 0)
 
-    notes = state.get("run_notes", [])
+    search_history = list(state.get("search_history", []))
+
+    search_history.append({"query": role,"location": location,"jobs": jobs,"total_count": total_count,})
+
+    notes = list(state.get("run_notes", []))
 
     notes.append(
         f"Fetched {len(jobs)} unique job postings out of "
@@ -143,5 +142,51 @@ def fetch_jobs_node(state: TalentMarketState) -> TalentMarketState:
 
     return {
         "job_postings": jobs,
+        "search_history": search_history,
+        "run_notes": notes,
+    }
+
+
+
+
+def deduplicate_jobs_node(state: TalentMarketState) -> TalentMarketState:
+  #  - Takes job results from different search batches.
+  # - Combines all the results into a single list.
+  # - Checks for duplicate job postings.
+  # - Removes repeated postings.
+  # - Keeps only unique job records.
+
+    search_history = state.get("search_history", [])
+
+    unique_jobs = []
+    seen_job_ids = set()
+
+    for batch in search_history:
+        jobs = batch.get("jobs", [])
+
+        for job in jobs:
+            job_id = job.get("job_id")
+
+            if not job_id:
+                continue
+
+            if job_id in seen_job_ids:
+                continue
+
+            seen_job_ids.add(job_id)
+            unique_jobs.append(job)
+
+    notes = list(state.get("run_notes", []))
+
+    total_jobs = sum(len(batch.get("jobs", []))
+        for batch in search_history)
+
+    notes.append(
+        f"Deduplication completed: {total_jobs} total postings, "
+        f"{len(unique_jobs)} unique postings."
+    )
+
+    return {
+        "unique_job_postings": unique_jobs,
         "run_notes": notes,
     }

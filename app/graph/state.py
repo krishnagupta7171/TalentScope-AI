@@ -33,6 +33,7 @@ class TalentMarketState(TypedDict, total=False):
 
     # 4. Retrieved job postings
     job_postings: list[dict[str, Any]]
+    search_history: list[dict[str, Any]]
     unique_job_postings: list[dict[str, Any]]
 
     # 5. Market analysis
