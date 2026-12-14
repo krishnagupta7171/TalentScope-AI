@@ -26,10 +26,13 @@ def test_human_clarification_pause_and_resume():
     initial_state = {
         "role": "Data Scientist",
         "location": "",
+        "clarification_fields": ["location"],
         "seniority": "Mid-level",
+
         "clarification_questions": [
             "Which city or location should I search in?"
         ],
+        
     }
 
     config = {

@@ -1,7 +1,7 @@
 
 import json
 import uuid
-
+from pathlib import Path
 import streamlit as st
 from langgraph.types import Command
 
@@ -96,6 +96,9 @@ if "graph_config" not in st.session_state:
 if "workflow_result" not in st.session_state:
     st.session_state.workflow_result = None
 
+if "original_input" not in st.session_state:
+    st.session_state.original_input = {}
+
 if "pending_questions" not in st.session_state:
     st.session_state.pending_questions = []
 
@@ -141,10 +144,61 @@ def reset_workflow():
     }
 
     st.session_state.workflow_result = None
+    st.session_state.original_input = {}
     st.session_state.pending_questions = []
     st.session_state.pending_fields = []
     st.session_state.workflow_paused = False
     st.session_state.search_started = False
+
+
+
+def save_assessment_sample(result, sample_type, original_input):
+    output_dir = (
+        Path(__file__).resolve().parent.parent
+        / "samples"
+        / sample_type
+    )
+
+    report = result.get("market_brief", {})
+    markdown_report = result.get("markdown_report", "")
+
+    analysis = result.get("analysis_results", {})
+    total_postings = analysis.get("job_demand", {}).get(
+        "total_postings", 0
+    )
+
+    if not report or not markdown_report or total_postings <= 0:
+        raise ValueError(
+            "A completed market report with job postings is required."
+        )
+
+    clarification_data = {
+        "required": bool(result.get("clarification_answers")),
+        "questions": result.get("clarification_questions", []),
+        "fields": result.get("clarification_fields", []),
+        "answers": result.get("clarification_answers", {}),
+    }
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    files = {
+        "input.json": original_input,
+        "clarification.json": clarification_data,
+        "market_report.json": report,
+    }
+
+    for filename, content in files.items():
+        (output_dir / filename).write_text(
+            json.dumps(content, indent=4, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+    (output_dir / "market_report.md").write_text(
+        markdown_report,
+        encoding="utf-8",
+    )
+
+    return output_dir
 
 
 def display_market_results(result):
@@ -308,14 +362,41 @@ def display_market_results(result):
 
     markdown_report = result.get("markdown_report", "")
 
+    
     if report or markdown_report:
         st.divider()
         st.markdown("### Export Your Report")
 
+        input_data = {
+            "role": result.get("role"),
+            "location": result.get("location"),
+            "seniority": result.get("seniority"),
+            "work_mode": result.get("work_mode"),
+            "currency": result.get("currency"),
+            "target_postings": result.get("target_postings"),
+        }
+
+        clarification_data = {
+            "required": bool(result.get("clarification_answers")),
+            "questions": result.get("clarification_questions", []),
+            "fields": result.get("clarification_fields", []),
+            "answers": result.get("clarification_answers", {}),
+        }
+
+
         download_col1, download_col2 = st.columns(2)
 
         with download_col1:
+            st.download_button(
+                "Download Input JSON",
+                data=json.dumps(input_data, indent=4, ensure_ascii=False),
+                file_name="input.json",
+                mime="application/json",
+                use_container_width=True,
+            )
+
             if report:
+
                 st.download_button(
                     "Download JSON Report",
                     data=json.dumps(
@@ -329,14 +410,46 @@ def display_market_results(result):
                 )
 
         with download_col2:
+            st.download_button(
+                "Download Clarification JSON",
+                data=json.dumps(clarification_data, indent=4, ensure_ascii=False),
+                file_name="clarification.json",
+                mime="application/json",
+                use_container_width=True,
+            )
+
             if markdown_report:
                 st.download_button(
                     "Download Markdown Report",
                     data=markdown_report,
                     file_name="talentscope_market_report.md",
-                    mime="text/markdown",
+                    mime="text/markdown", 
                     use_container_width=True,
                 )
+
+        st.divider()
+        st.markdown("### Assessment Sample")
+        sample_type = st.selectbox(
+            "Choose sample type",
+            ["clear_request", "ambiguous_request"],
+        )
+
+        if st.button(
+            "Save Assessment Sample",
+            type="primary",
+            use_container_width=True,
+        ):
+            try:
+                saved_path = save_assessment_sample(
+                    result,
+                    sample_type,
+                    st.session_state.original_input,
+                )
+                st.success(f"Assessment sample saved to: {saved_path}")
+            except Exception as error:
+                st.error(f"Unable to save assessment sample: {error}")
+
+            
 
     with st.expander("View Execution Notes"):
         for note in result.get("run_notes", []):
@@ -510,7 +623,7 @@ else:
                 "currency": currency,
                 "target_postings": int(target_postings),
             }
-
+            st.session_state.original_input = initial_state.copy()
             st.session_state.search_started = True
 
             try:

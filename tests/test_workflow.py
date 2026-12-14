@@ -1,10 +1,35 @@
 from langgraph.types import Command
 from app.graph.workflow import build_graph
 from app.graph.nodes import route_after_deduplication, expand_search_node
+from types import SimpleNamespace
+import app.graph.nodes as nodes
 
+def test_clear_request_reaches_search_planning(monkeypatch):
 
+    monkeypatch.setattr(
+        nodes,
+        "validate_role_specificity",
+        lambda role: SimpleNamespace(
+            is_specific=True,
+            clarification_question=None,
+        ),
+    )
 
-def test_clear_request_reaches_search_planning():
+    class FakeResponse:
+        content = '["Machine Learning Engineer", "AI Engineer"]'
+
+    class FakeGemini:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def invoke(self, prompt):
+            return FakeResponse()
+
+    monkeypatch.setattr(
+        nodes,
+        "ChatGoogleGenerativeAI",
+        FakeGemini,
+    )
 
     graph = build_graph()
 
@@ -28,11 +53,10 @@ def test_clear_request_reaches_search_planning():
     assert result["is_request_clear"] is True
     assert result["search_plan"]["role"] == "Data Scientist"
     assert result["search_plan"]["location"] == "Bengaluru"
-    
-
-    print("Clear request workflow test passed!")
-
-
+    assert result["search_plan"]["expansion_queries"] == [
+        "Machine Learning Engineer",
+        "AI Engineer",
+    ]  
 
 def test_incomplete_request_pauses_and_resumes():
 

@@ -43,34 +43,34 @@ def validate_role_specificity(role: str) -> RoleValidation:
     prompt = f"""
     You are an expert recruitment taxonomy and job-market analyst.
 
-    Your task is to determine whether a hiring job title is specific enough
-    to search for relevant job postings and produce a meaningful market report.
+    Determine whether the given job title is specific enough to search for
+    relevant job postings and generate a meaningful market report.
 
     Job title: {role}
 
     Evaluation guidelines:
 
-    1. A title is TOO BROAD when it represents a family of substantially
-    different job functions or specializations.
+    1. A title is TOO BROAD if it represents multiple substantially different
+    occupations or professional specializations.
 
-    2. A title is SPECIFIC when it identifies a recognizable occupation
-    or professional specialization.
+    2. A title is SPECIFIC if it identifies a recognizable occupation that
+    recruiters commonly use in job postings.
 
-    3. For broad titles, ask the user to select or describe their desired
-    specialization.
-
-    4. Do not ask for specialization when the title already identifies
-    a clear professional role.
+    3. Do not demand further specialization when the title already identifies
+    a recognized professional occupation.
 
     Examples of broad titles:
     - Engineer
     - Developer
-    - Software Engineer
     - Analyst
     - Designer
     - Manager
+    - Software Engineer
 
     Examples of sufficiently specific titles:
+    - Data Analyst
+    - Business Analyst
+    - Financial Analyst
     - Backend Developer
     - Frontend Developer
     - React Developer
@@ -78,16 +78,16 @@ def validate_role_specificity(role: str) -> RoleValidation:
     - Machine Learning Engineer
     - DevOps Engineer
     - UI/UX Designer
-    - Financial Analyst
 
     Important rules:
     - Evaluate the actual meaning of the title, not just its length.
+    - Data Analyst is a sufficiently specific occupation.
+    - Do not confuse a broad occupational family with a recognized job title.
     - Do not reject a specific occupation because it has multiple industries.
     - Do not ask about seniority, location, salary, or work mode.
     - If the title is broad, ask exactly one concise clarification question.
     - If the title is sufficiently specific, do not ask a question.
     """
-
     return structured_llm.invoke(prompt)
 
 def clarification_node(state: TalentMarketState) -> TalentMarketState:
