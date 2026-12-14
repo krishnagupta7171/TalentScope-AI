@@ -171,6 +171,50 @@ def validate_and_deduplicate_jobs(jobs):
     return unique_jobs
 
 
+
+def search_jobs(query,location,page=1,results_per_page=10):
+
+   # - Takes the job role and location dynamically from the user.
+   # - Sends a search request to the Adzuna API.
+   # - Retrieves matching job postings.
+   # - Normalizes the job data into a standard format.
+   # - Removes duplicate and invalid job postings.
+   # - Returns a clean list of jobs.
+
+    
+    url = f"{BASE_URL}/{COUNTRY}/search/{page}"
+
+    params = {
+        "app_id": ADZUNA_APP_ID,
+        "app_key": ADZUNA_APP_KEY,
+        "what": query,
+        "where": location,
+        "results_per_page": results_per_page,
+        "content-type": "application/json",
+    }
+
+    response = make_api_request(url, params)
+
+    if response is None:
+        return {
+            "total_count": 0,
+            "jobs": [],
+        }
+
+    result = handle_job_search_response(response)
+
+    normalized_jobs = [
+        normalize_job(job)
+        for job in result["jobs"]
+    ]
+
+    unique_jobs = validate_and_deduplicate_jobs(normalized_jobs)
+
+    return {
+        "total_count": result["total_count"],
+        "jobs": unique_jobs,
+    }
+
 def test_job_search():
     url = f"{BASE_URL}/{COUNTRY}/search/1"
 
