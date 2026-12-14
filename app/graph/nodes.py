@@ -3,6 +3,7 @@ from typing import Any
 
 from streamlit import user
 
+from app.tools.adzuna_tool import search_adzuna_jobs
 from app.graph.state import TalentMarketState
 from langgraph.types import interrupt
 
@@ -102,4 +103,45 @@ def human_clarification_node(state: TalentMarketState) -> TalentMarketState:
         for field in missing_fields
     } | {
         "clarification_answers": answers
+    }
+
+
+def fetch_jobs_node(state: TalentMarketState) -> TalentMarketState:
+   
+#- Takes the approved job-search configuration.
+#- Reads the job role, location and other search parameters.
+#- Sends requests to Adzuna using those parameters.
+#- Retrieves real job postings.
+#- Passes the fetched job data to the next stage of the workflow.
+    search_plan = state.get("search_plan", {})
+
+    role = search_plan.get("role", "")
+    location = search_plan.get("location", "")
+
+    target_postings = search_plan.get("target_postings", 50)
+
+    # Adzuna supports a maximum of 50 results per page.
+    results_per_page = max(1, min(int(target_postings), 50))
+
+    # Invoke the Adzuna LangChain tool
+    result = search_adzuna_jobs.invoke({
+        "query": role,
+        "location": location,
+        "page": 1,
+        "results_per_page": results_per_page,
+    })
+
+    jobs = result.get("jobs", [])
+    total_count = result.get("total_count", 0)
+
+    notes = state.get("run_notes", [])
+
+    notes.append(
+        f"Fetched {len(jobs)} unique job postings out of "
+        f"{total_count} matching Adzuna results."
+    )
+
+    return {
+        "job_postings": jobs,
+        "run_notes": notes,
     }

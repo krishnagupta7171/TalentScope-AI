@@ -65,3 +65,30 @@ def test_incomplete_request_pauses_and_resumes():
     assert final_result["search_plan"]["location"] == "Bengaluru"
 
     print("Human-in-the-loop workflow test passed!")
+
+
+
+def test_workflow_fetches_jobs():
+
+    graph = build_graph()
+
+    initial_state = {
+        "role": "Data Scientist",
+        "location": "Bengaluru",
+        "seniority": "Mid-level",
+        "target_postings": 5,
+    }
+
+    config = {
+        "configurable": {
+            "thread_id": "test-fetch-jobs"
+        }
+    }
+
+    result = graph.invoke(initial_state, config)
+
+    assert len(result["job_postings"]) > 0
+    assert result["search_plan"]["role"] == "Data Scientist"
+    assert result["run_notes"]
+
+    print("Workflow job-fetching test passed!")

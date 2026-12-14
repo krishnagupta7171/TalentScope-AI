@@ -3,8 +3,7 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import InMemorySaver
 
 from app.graph.state import TalentMarketState
-from app.graph.nodes import (intake_node,clarification_node,human_clarification_node,search_planning_node,)
-
+from app.graph.nodes import (intake_node,clarification_node,human_clarification_node,search_planning_node,fetch_jobs_node,)
 
 def route_after_clarification(state: TalentMarketState) -> str:
     #    Decide whether the hiring request needs clarification.
@@ -30,7 +29,7 @@ def build_graph(checkpointer=None):
     builder.add_node("clarification", clarification_node)
     builder.add_node("human_clarification", human_clarification_node)
     builder.add_node("search_planning", search_planning_node)
-
+    builder.add_node("fetch_jobs", fetch_jobs_node)
     # Define the execution order
     builder.add_edge(START, "intake")
     builder.add_edge("intake", "clarification")
@@ -48,7 +47,8 @@ def build_graph(checkpointer=None):
     # Recheck the request after receiving human answers
     builder.add_edge("human_clarification", "clarification")
 
-    builder.add_edge("search_planning", END)
+    builder.add_edge("search_planning", "fetch_jobs")
+    builder.add_edge("fetch_jobs", END)
 
     # Use an in-memory checkpointer by default
     if checkpointer is None:
