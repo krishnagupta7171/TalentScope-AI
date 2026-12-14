@@ -1,5 +1,7 @@
 from langgraph.types import Command
 from app.graph.workflow import build_graph
+from app.graph.nodes import route_after_deduplication, expand_search_node
+
 
 
 def test_clear_request_reaches_search_planning():
@@ -92,3 +94,58 @@ def test_workflow_fetches_jobs():
     assert result["run_notes"]
 
     print("Workflow job-fetching test passed!")
+
+
+
+
+def test_search_expands_when_below_target():
+    state = {
+        "unique_job_postings": [{}] * 10,
+        "search_plan": {
+            "target_postings": 50,
+            "expansion_queries": ["Machine Learning", "AI Engineer"],
+        },
+        "search_attempt": 0,
+    }
+
+    assert route_after_deduplication(state) == "expand"
+
+
+def test_search_stops_when_target_reached():
+    state = {
+        "unique_job_postings": [{}] * 50,
+        "search_plan": {"target_postings": 50},
+        "search_attempt": 0,
+    }
+
+    assert route_after_deduplication(state) == "complete"
+
+
+def test_search_stops_after_two_expansions():
+    state = {
+        "unique_job_postings": [{}] * 10,
+        "search_plan": {
+            "target_postings": 50,
+            "expansion_queries": ["Machine Learning", "AI Engineer"],
+        },
+        "search_attempt": 2,
+    }
+
+    assert route_after_deduplication(state) == "complete"
+
+
+def test_expansion_selects_next_query():
+    state = {
+        "search_attempt": 0,
+        "search_plan": {
+            "role": "Data Scientist",
+            "current_query": "Data Scientist",
+            "expansion_queries": ["Machine Learning", "AI Engineer"],
+        },
+        "run_notes": [],
+    }
+
+    result = expand_search_node(state)
+
+    assert result["search_plan"]["current_query"] == "Machine Learning"
+    assert result["search_attempt"] == 1

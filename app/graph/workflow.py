@@ -4,7 +4,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from app.graph.state import TalentMarketState
 from app.graph.nodes import (intake_node,clarification_node,human_clarification_node,search_planning_node,fetch_jobs_node,
-                             deduplicate_jobs_node,)
+                             deduplicate_jobs_node,expand_search_node,route_after_deduplication,)
 
 def route_after_clarification(state: TalentMarketState) -> str:
     #    Decide whether the hiring request needs clarification.
@@ -32,6 +32,7 @@ def build_graph(checkpointer=None):
     builder.add_node("search_planning", search_planning_node)
     builder.add_node("fetch_jobs", fetch_jobs_node)
     builder.add_node("deduplicate_jobs", deduplicate_jobs_node)
+    builder.add_node("expand_search", expand_search_node)
     # Define the execution order
     builder.add_edge(START, "intake")
     builder.add_edge("intake", "clarification")
@@ -50,8 +51,19 @@ def build_graph(checkpointer=None):
     builder.add_edge("human_clarification", "clarification")
 
     builder.add_edge("search_planning", "fetch_jobs")
+
     builder.add_edge("fetch_jobs", "deduplicate_jobs")
-    builder.add_edge("deduplicate_jobs", END)
+
+    builder.add_conditional_edges(
+        "deduplicate_jobs",
+        route_after_deduplication,
+        {
+            "expand": "expand_search",
+            "complete": END,
+        },
+    )
+
+    builder.add_edge("expand_search", "fetch_jobs")
 
     # Use an in-memory checkpointer by default
     if checkpointer is None:

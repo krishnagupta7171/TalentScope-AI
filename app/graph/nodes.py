@@ -54,6 +54,18 @@ def search_planning_node(state: TalentMarketState) -> TalentMarketState:
     currency = state.get("currency") or "INR"
     target_postings = state.get("target_postings") or 50
 
+
+    role_lower = state.get("role", "").lower()
+
+    if "data scientist" in role_lower:
+        expansion_queries = ["Machine Learning", "AI Engineer"]
+    elif "machine learning" in role_lower:
+        expansion_queries = ["AI Engineer", "Data Scientist"]
+    else:
+        expansion_queries = [
+            f"{state.get('role', '')} Specialist",
+            f"{state.get('role', '')} Engineer",
+        ]
     # Prepare the search configuration
     search_plan = {
         "role": state.get("role", ""),
@@ -63,6 +75,8 @@ def search_planning_node(state: TalentMarketState) -> TalentMarketState:
         "currency": currency,
         "target_postings": target_postings,
         "date_posted_days": 30,
+        "current_query": state.get("role", ""),
+        "expansion_queries": expansion_queries,
     }
 
     return {
@@ -188,5 +202,58 @@ def deduplicate_jobs_node(state: TalentMarketState) -> TalentMarketState:
 
     return {
         "unique_job_postings": unique_jobs,
+        "run_notes": notes,
+    }
+
+
+def route_after_deduplication(state: TalentMarketState) -> str:
+    
+    # Decide whether to expand the search or finish.
+    
+
+    unique_count = len(state.get("unique_job_postings", []))
+    target = state.get("search_plan", {}).get("target_postings", 50)
+    search_attempt = state.get("search_attempt", 0)
+
+    if unique_count >= target:
+        return "complete"
+
+    if search_attempt < 2:
+        expansion_queries = state.get("search_plan", {}).get(
+            "expansion_queries", []
+        )
+
+        if search_attempt < len(expansion_queries):
+            return "expand"
+
+    return "complete"
+
+
+def expand_search_node(state: TalentMarketState) -> TalentMarketState:
+  #  - Checks whether the current search has returned enough jobs.
+  # - Identifies when more job postings are needed.
+  # - Selects a broader search keyword or job title.
+  # - Uses the broader query for the next search attempt.
+
+    search_plan = state.get("search_plan", {})
+    search_attempt = state.get("search_attempt", 0)
+
+    expansion_queries = search_plan.get("expansion_queries", [])
+
+    # Select the next query using the current attempt number.
+    if search_attempt >= 2 or search_attempt >= len(expansion_queries):
+        return {}
+
+    next_query = expansion_queries[search_attempt]
+
+    updated_plan = dict(search_plan)
+    updated_plan["current_query"] = next_query
+
+    notes = list(state.get("run_notes", []))
+    notes.append(f"Expanding job search using query: {next_query}")
+
+    return {
+        "search_plan": updated_plan,
+        "search_attempt": search_attempt + 1,
         "run_notes": notes,
     }
