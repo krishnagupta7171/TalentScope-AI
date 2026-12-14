@@ -9,7 +9,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from dotenv import load_dotenv
 import os
 from app.services.skill_extractor import extract_skills
-
+from app.schemas.market_report import MarketReport
 
 def intake_node(state: TalentMarketState) -> TalentMarketState:
     # - Reads hiring details from the shared state.
@@ -521,5 +521,108 @@ def market_analysis_node(state: TalentMarketState) -> TalentMarketState:
     }
 
 
+def report_generation_node(state: TalentMarketState) -> TalentMarketState:
+    
+    #Generate a validated job market report using Gemini.
+    
 
+    load_dotenv()
 
+    api_key = os.getenv("GOOGLE_API_KEY")
+
+    if not api_key:
+        raise ValueError("GOOGLE_API_KEY is missing.")
+
+    analysis = state.get("analysis_results", {})
+    search_plan = state.get("search_plan", {})
+
+    total_postings = analysis.get("job_demand", {}).get("total_postings", 0)
+
+    if total_postings == 0:
+        notes = list(state.get("run_notes", []))
+        notes.append(
+            "Report generation skipped: no job postings were "
+            "available for reliable market analysis."
+        )
+
+        return {
+            "market_brief": {},
+            "run_notes": notes,
+        }
+
+    llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash",google_api_key=api_key,temperature=0.1,)
+
+    structured_llm = llm.with_structured_output(MarketReport)
+
+    prompt = f"""
+    You are an expert recruitment market analyst.
+
+    Generate a concise job market report using the data below.
+
+    Hiring requirements:
+    - Role: {search_plan.get("role", "")}
+    - Location: {search_plan.get("location", "")}
+    - Seniority: {search_plan.get("seniority", "")}
+
+    Market analysis:
+    {json.dumps(analysis, indent=2)}
+
+    Instructions:
+    1. Write a summary in 2-3 sentences.
+    2. Provide meaningful market insights.
+    3. Every insight must include confidence and posting_count.
+    4. Recommend relevant job titles and top skills.
+    5. Provide salary guidance using the available salary data.
+    6. Never invent salary figures.
+    7. Salary period is unspecified. Do not assume annual or monthly.
+    8. If salary data is unavailable, clearly say so.
+    9. Hiring outlook must be exactly one of:
+       Favourable, Competitive, Hard to fill.
+    10. Explain the reason for the hiring outlook.
+    11. Include execution notes where relevant.
+    """
+
+    report = structured_llm.invoke(prompt)
+
+    notes = list(state.get("run_notes", []))
+    notes.append("Validated market report generated successfully.")
+
+    # Convert the validated report into Markdown
+    markdown_report = f"""
+    # TalentScope AI - Job Market Report
+
+    ## Summary
+    {report.summary}
+
+    ## Market Insights
+    {chr(10).join(
+        f"- **{item.insight}** (Confidence: {item.confidence}, "
+        f"Postings: {item.posting_count})"
+        for item in report.insights
+    )}
+
+    ## Recommendations
+
+    ### Recommended Job Titles
+    {chr(10).join(f"- {title}" for title in report.recommendations.recommended_job_titles)}
+
+    ### Salary Guidance
+    {report.recommendations.salary_guidance}
+
+    ### Top Skills
+    {chr(10).join(f"- {skill}" for skill in report.recommendations.top_skills)}
+
+    ## Hiring Outlook
+    **{report.hiring_outlook.status}**
+
+    {report.hiring_outlook.reason}
+
+    ## Run Notes
+    {chr(10).join(f"- {note}" for note in report.run_notes + notes)}
+    """
+
+    return {
+        "market_brief": report.model_dump(),
+        "markdown_report": markdown_report,
+        "run_notes": notes,
+    }
