@@ -8,7 +8,7 @@ import json
 from langchain_google_genai import ChatGoogleGenerativeAI
 from dotenv import load_dotenv
 import os
-
+from app.services.skill_extractor import extract_skills
 
 
 def intake_node(state: TalentMarketState) -> TalentMarketState:
@@ -416,6 +416,34 @@ def market_analysis_node(state: TalentMarketState) -> TalentMarketState:
 
     # Calculate basic demand metrics.
     total_postings = len(jobs)
+# Extract skills from each job posting.
+    skill_counts = Counter()
+
+    for job in jobs:
+        description = job.get("description", "")
+
+        skills = extract_skills(description)
+
+        # Count each skill only once per posting.
+        unique_skills = {
+            skill.strip().lower()
+            for skill in skills
+            if isinstance(skill, str) and skill.strip()
+        }
+
+        skill_counts.update(unique_skills)
+
+    # Rank skills by posting frequency.
+    top_skills = [
+        {
+            "skill": skill,
+            "posting_count": count,
+            "demand_percentage": round(
+                count / total_postings * 100, 2
+            ) if total_postings else 0,
+        }
+        for skill, count in skill_counts.most_common(20)
+    ]
     total_employers = len(employer_counts)
 
     top_employers = [
@@ -469,6 +497,10 @@ def market_analysis_node(state: TalentMarketState) -> TalentMarketState:
         },
         "employer_activity": {
             "top_employers": top_employers,
+        },
+        "skill_demand": {
+            "top_skills": top_skills,
+            "total_unique_skills": len(skill_counts),
         },
         "recency": {
             "jobs_last_7_days": jobs_last_7_days,
