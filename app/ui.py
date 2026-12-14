@@ -99,6 +99,9 @@ if "workflow_result" not in st.session_state:
 if "pending_questions" not in st.session_state:
     st.session_state.pending_questions = []
 
+if "pending_fields" not in st.session_state:
+    st.session_state.pending_fields = []
+
 if "workflow_paused" not in st.session_state:
     st.session_state.workflow_paused = False
 
@@ -106,30 +109,26 @@ if "search_started" not in st.session_state:
     st.session_state.search_started = False
 
 
-def extract_questions(result):
+def extract_clarification(result):
     questions = result.get("clarification_questions", [])
-
-    if questions:
-        return questions
+    fields = result.get("clarification_fields", [])
 
     interrupts = result.get("__interrupt__", [])
 
     if interrupts:
         interrupt_value = interrupts[0].value
 
-        if isinstance(interrupt_value, list):
-            return interrupt_value
-
         if isinstance(interrupt_value, dict):
-            return interrupt_value.get(
-                "questions",
-                interrupt_value.get("clarification_questions", [])
-            )
+            questions = interrupt_value.get("questions", questions)
+            fields = interrupt_value.get("fields", fields)
 
-        if isinstance(interrupt_value, str):
-            return [interrupt_value]
+        elif isinstance(interrupt_value, list):
+            questions = interrupt_value
 
-    return []
+        elif isinstance(interrupt_value, str):
+            questions = [interrupt_value]
+
+    return questions, fields
 
 
 def reset_workflow():
@@ -143,6 +142,7 @@ def reset_workflow():
 
     st.session_state.workflow_result = None
     st.session_state.pending_questions = []
+    st.session_state.pending_fields = []
     st.session_state.workflow_paused = False
     st.session_state.search_started = False
 
@@ -523,15 +523,16 @@ else:
                     )
 
                 st.session_state.workflow_result = result
-
-                questions = extract_questions(result)
+                questions, fields = extract_clarification(result)
 
                 if result.get("__interrupt__"):
                     st.session_state.workflow_paused = True
                     st.session_state.pending_questions = questions
+                    st.session_state.pending_fields = fields
 
                 else:
                     st.session_state.workflow_paused = False
+
 
             except Exception as error:
                 st.session_state.search_started = False
@@ -548,26 +549,25 @@ else:
         )
 
         questions = st.session_state.pending_questions
+        fields = st.session_state.pending_fields
 
-        if not questions:
-            st.error(
-                "The workflow paused, but no clarification questions "
-                "were found. Check human_clarification_node."
-            )
+        if not questions or len(questions) != len(fields):
+            st.error("Clarification questions and fields are missing or mismatched.")
+
 
         else:
             with st.form("clarification_form"):
                 answers = {}
 
-                for index, question in enumerate(questions):
-                    question_text = str(question)
+                for index, (question, field) in enumerate(zip(questions, fields)):
+                    
 
                     answer = st.text_input(
-                        question_text,
+                        str(question),
                         key=f"clarification_{index}",
                     )
 
-                    answers[question_text] = answer
+                    answers[field] = answer
 
                 resume_clicked = st.form_submit_button(
                     "Submit Answers & Continue",
@@ -577,27 +577,32 @@ else:
 
             if resume_clicked:
                 try:
-                    with st.spinner(
-                        "Resuming the AI market analysis..."
-                    ):
-                        result = graph.invoke(
-                            Command(resume=answers),
-                            config=st.session_state.graph_config,
-                        )
-
-                    st.session_state.workflow_result = result
-
-                    if result.get("__interrupt__"):
-                        st.session_state.workflow_paused = True
-                        st.session_state.pending_questions = (
-                            extract_questions(result)
-                        )
-
+                    if any(not str(value).strip() for value in answers.values()):
+                        st.error("Please answer all clarification questions.")
                     else:
-                        st.session_state.workflow_paused = False
-                        st.session_state.pending_questions = []
 
-                    st.rerun()
+                        with st.spinner("Resuming the AI market analysis..."):
+                            result = graph.invoke(
+                                Command(resume=answers),
+                                config=st.session_state.graph_config,
+                            )
+
+                        st.session_state.workflow_result = result
+
+                        if result.get("__interrupt__"):
+                            questions, fields = extract_clarification(result)
+
+                            st.session_state.workflow_paused = True
+                            st.session_state.pending_questions = questions
+                            st.session_state.pending_fields = fields
+
+                        else:
+                            st.session_state.workflow_paused = False
+                            st.session_state.pending_questions = []
+                            st.session_state.pending_fields = []
+
+                        st.rerun()
+                    
 
                 except Exception as error:
                     st.error(f"Unable to resume workflow: {error}")

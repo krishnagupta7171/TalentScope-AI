@@ -24,6 +24,7 @@ class TalentMarketState(TypedDict, total=False):
     # 2. Clarification and human-in-the-loop
     is_request_clear: bool
     clarification_questions: list[str]
+    clarification_fields: list[str]
     clarification_answers: dict[str, Any]
 
     # 3. Job search planning

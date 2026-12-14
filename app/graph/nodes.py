@@ -10,6 +10,9 @@ from dotenv import load_dotenv
 import os
 from app.services.skill_extractor import extract_skills
 from app.schemas.market_report import MarketReport
+from app.schemas.role_validation import RoleValidation
+
+
 
 def intake_node(state: TalentMarketState) -> TalentMarketState:
     # - Reads hiring details from the shared state.
@@ -25,13 +28,72 @@ def intake_node(state: TalentMarketState) -> TalentMarketState:
     }
 
 
+def validate_role_specificity(role: str) -> RoleValidation:
+    load_dotenv()
 
+    api_key = os.getenv("GOOGLE_API_KEY")
+
+    if not api_key:
+        raise ValueError("GOOGLE_API_KEY is missing.")
+
+    llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash",google_api_key=api_key,temperature=0.1,)
+
+    structured_llm = llm.with_structured_output(RoleValidation)
+
+    prompt = f"""
+    You are an expert recruitment taxonomy and job-market analyst.
+
+    Your task is to determine whether a hiring job title is specific enough
+    to search for relevant job postings and produce a meaningful market report.
+
+    Job title: {role}
+
+    Evaluation guidelines:
+
+    1. A title is TOO BROAD when it represents a family of substantially
+    different job functions or specializations.
+
+    2. A title is SPECIFIC when it identifies a recognizable occupation
+    or professional specialization.
+
+    3. For broad titles, ask the user to select or describe their desired
+    specialization.
+
+    4. Do not ask for specialization when the title already identifies
+    a clear professional role.
+
+    Examples of broad titles:
+    - Engineer
+    - Developer
+    - Software Engineer
+    - Analyst
+    - Designer
+    - Manager
+
+    Examples of sufficiently specific titles:
+    - Backend Developer
+    - Frontend Developer
+    - React Developer
+    - Data Scientist
+    - Machine Learning Engineer
+    - DevOps Engineer
+    - UI/UX Designer
+    - Financial Analyst
+
+    Important rules:
+    - Evaluate the actual meaning of the title, not just its length.
+    - Do not reject a specific occupation because it has multiple industries.
+    - Do not ask about seniority, location, salary, or work mode.
+    - If the title is broad, ask exactly one concise clarification question.
+    - If the title is sufficiently specific, do not ask a question.
+    """
+
+    return structured_llm.invoke(prompt)
 
 def clarification_node(state: TalentMarketState) -> TalentMarketState:
     #- Checks if all required hiring details are available.
     #- Identifies missing information.
     #- Generates questions to ask the user for the missing details.
-
     required_fields = {
         "role": "What job role are you hiring for?",
         "location": "Which city or location should I search in?",
@@ -39,17 +101,45 @@ def clarification_node(state: TalentMarketState) -> TalentMarketState:
     }
 
     missing_questions = []
+    clarification_fields = []
 
     for field, question in required_fields.items():
         value = state.get(field)
 
         if not value or not str(value).strip():
             missing_questions.append(question)
+            clarification_fields.append(field)
+
+    if missing_questions:
+        return {
+            "is_request_clear": False,
+            "clarification_questions": missing_questions,
+            "clarification_fields": clarification_fields,
+        }
+
+    role = state.get("role", "").strip()
+
+    try:
+        validation = validate_role_specificity(role)
+    except Exception as error:
+        raise RuntimeError(
+            f"Unable to validate job role specificity using Gemini: {error}"
+        ) from error
+
+    if not validation.is_specific:
+        missing_questions.append(
+            validation.clarification_question
+            or "Could you specify the exact job role you want to hire for?"
+        )
+        clarification_fields.append("role")
 
     return {
         "is_request_clear": len(missing_questions) == 0,
         "clarification_questions": missing_questions,
+        "clarification_fields": clarification_fields,
     }
+
+
 
 
 def search_planning_node(state: TalentMarketState) -> TalentMarketState:
@@ -150,28 +240,34 @@ def human_clarification_node(state: TalentMarketState) -> TalentMarketState:
     # - Asks the user to provide the missing details.
     # - Waits for the user's response before continuing.
 
-    required_fields = ["role", "location", "seniority"]
+    questions = state.get("clarification_questions", [])
+    fields = state.get("clarification_fields", [])
 
-    missing_fields = [
-        field
-        for field in required_fields
-        if not state.get(field) or not str(state.get(field)).strip()
-    ]
-
-    # Pause execution and request answers from the user
     answers = interrupt({
-        "message": "Please provide the missing hiring information.",
-        "questions": state.get("clarification_questions", []),
-        "missing_fields": missing_fields,
+        "message": "Please clarify the hiring information.",
+        "questions": questions,
+        "fields": fields,
     })
 
-    # Update the shared state with the user's answers
-    return {
-        field: str(answers.get(field, state.get(field, ""))).strip()
-        for field in missing_fields
-    } | {
-        "clarification_answers": answers
-    }
+    if not isinstance(answers, dict):
+        raise ValueError("Clarification answers must be provided as a dictionary.")
+
+    updated_state = {}
+
+    for field, question in zip(fields, questions):
+        answer = answers.get(field, answers.get(question))
+
+        if answer is None or not str(answer).strip():
+            raise ValueError(
+                f"A valid answer is required for: {question}"
+            )
+
+        updated_state[field] = str(answer).strip()
+
+    updated_state["clarification_answers"] = answers
+
+    return updated_state
+
 
 
 def fetch_jobs_node(state: TalentMarketState) -> TalentMarketState:
