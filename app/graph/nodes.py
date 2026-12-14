@@ -4,6 +4,13 @@ from langgraph.types import interrupt
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from statistics import median, quantiles
+import json
+from langchain_google_genai import ChatGoogleGenerativeAI
+from dotenv import load_dotenv
+import os
+
+
+
 def intake_node(state: TalentMarketState) -> TalentMarketState:
     # - Reads hiring details from the shared state.
     # - Cleans and organizes the provided information.
@@ -45,39 +52,88 @@ def clarification_node(state: TalentMarketState) -> TalentMarketState:
     }
 
 
-
 def search_planning_node(state: TalentMarketState) -> TalentMarketState:
     #- Reads the user's hiring requirements.
     #- Decides what parameters should be used for the job search.
     #- Creates a search configuration for the next step.
 
     # Apply defaults for optional fields
+
+
+    load_dotenv()
+
+    role = state.get("role", "").strip()
+
     work_mode = state.get("work_mode") or "Any"
     currency = state.get("currency") or "INR"
     target_postings = state.get("target_postings") or 50
 
+    expansion_queries = []
 
-    role_lower = state.get("role", "").lower()
+    try:
+        api_key = os.getenv("GOOGLE_API_KEY")
 
-    if "data scientist" in role_lower:
-        expansion_queries = ["Machine Learning", "AI Engineer"]
-    elif "machine learning" in role_lower:
-        expansion_queries = ["AI Engineer", "Data Scientist"]
-    else:
+        if not api_key:
+            raise ValueError("GOOGLE_API_KEY is missing.")
+
+        llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash",google_api_key=api_key,temperature=0.1,)
+
+        prompt = f"""
+        You are an expert recruitment market researcher.
+
+        The original hiring role is: {role}
+
+        Suggest exactly two alternative job titles that are
+        closely related to this role and would help discover
+        additional relevant job postings.
+
+        Rules:
+        - Consider the role's actual responsibilities and domain.
+        - Do not suggest unrelated occupations.
+        - Do not simply append generic words like Specialist
+          or Engineer.
+        - Do not repeat the original role.
+        - Return only a valid JSON array containing two strings.
+        - Do not include explanations or markdown.
+
+        Example format:
+        ["Alternative Title 1", "Alternative Title 2"]
+        """
+
+        response = llm.invoke(prompt)
+
+        generated_queries = json.loads(response.content)
+
+        if not isinstance(generated_queries, list):
+            raise ValueError("Gemini did not return a JSON array.")
+
         expansion_queries = [
-            f"{state.get('role', '')} Specialist",
-            f"{state.get('role', '')} Engineer",
+            query.strip()
+            for query in generated_queries
+            if isinstance(query, str)
+            and query.strip()
+            and query.strip().lower() != role.lower()
         ]
-    # Prepare the search configuration
+
+        # Remove duplicate suggestions.
+        expansion_queries = list(dict.fromkeys(expansion_queries))
+
+        if len(expansion_queries) != 2:
+            raise ValueError("Gemini did not return two valid alternatives.")
+
+    except Exception as error:
+        print(f"Gemini search planning failed: {error}")
+        expansion_queries = []
+
     search_plan = {
-        "role": state.get("role", ""),
+        "role": role,
         "location": state.get("location", ""),
         "seniority": state.get("seniority", ""),
         "work_mode": work_mode,
         "currency": currency,
         "target_postings": target_postings,
         "date_posted_days": 30,
-        "current_query": state.get("role", ""),
+        "current_query": role,
         "expansion_queries": expansion_queries,
     }
 
@@ -85,6 +141,7 @@ def search_planning_node(state: TalentMarketState) -> TalentMarketState:
         "search_plan": search_plan,
         "search_attempt": 0,
     }
+
 
 
 
