@@ -1,0 +1,42 @@
+{
+    "summary": "The entry-level Data Analyst job market in Bangalore shows moderate activity with 10 total postings across 10 distinct employers. Core skill requirements center heavily around general data analysis, SQL, and Power BI, while salary disclosures indicate a median of 1,100,000.",
+    "insights": [
+        {
+            "insight": "Data analysis is the most heavily requested core competency, appearing in 50% of the analyzed job postings.",
+            "confidence": "High",
+            "posting_count": 5
+        },
+        {
+            "insight": "Technical skills such as SQL and Power BI are critical foundational requirements for entry-level roles, each appearing in 20% of the listings.",
+            "confidence": "Medium",
+            "posting_count": 2
+        },
+        {
+            "insight": "Employer demand is highly fragmented with single-posting companies like Rentomojo, GreedyGame, and Ascendion driving the market.",
+            "confidence": "Low",
+            "posting_count": 1
+        }
+    ],
+    "recommendations": {
+        "recommended_job_titles": [
+            "Data Analyst",
+            "Junior Data Analyst",
+            "Business Analyst"
+        ],
+        "salary_guidance": "Based on disclosed data from 4 employers, salaries range from 500,000 to 1,600,000 (period unspecified), with a median of 1,100,000 and a middle 50% range (P25-P75) of 787,500 to 1,375,000.",
+        "top_skills": [
+            "Data Analysis",
+            "SQL",
+            "Power BI",
+            "Performance Monitoring"
+        ]
+    },
+    "hiring_outlook": {
+        "status": "Competitive",
+        "reason": "With 10 total active postings spread across 10 distinct employers and a low volume of recent listings (4 in the last 30 days), the market offers limited opportunities for candidates, making it competitive."
+    },
+    "run_notes": [
+        "Salary period is unspecified in the source data and has been reported without assuming annual or monthly timeframes.",
+        "6 out of 10 job postings did not disclose salary information."
+    ]
+}

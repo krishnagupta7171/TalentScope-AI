@@ -29,3 +29,4 @@ class MarketReport(BaseModel):
     recommendations: MarketRecommendations
     hiring_outlook: HiringOutlook
     run_notes: list[str] = Field(default_factory=list)
+

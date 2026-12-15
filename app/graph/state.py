@@ -27,6 +27,7 @@ class TalentMarketState(TypedDict, total=False):
     clarification_fields: list[str]
     clarification_answers: dict[str, Any]
 
+
     # 3. Job search planning
     search_plan: dict[str, Any]
     search_approved: bool

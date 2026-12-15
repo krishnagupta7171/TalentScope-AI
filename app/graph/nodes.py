@@ -46,6 +46,7 @@ def validate_role_specificity(role: str) -> RoleValidation:
     Determine whether the given job title is specific enough to search for
     relevant job postings and generate a meaningful market report.
 
+    
     Job title: {role}
 
     Evaluation guidelines:
